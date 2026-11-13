@@ -31,12 +31,14 @@ test('HardBot: rated games against the computer', async () => {
   try {
     const { token } = await (await post('/api/signup', { name: 'Bror', password: 'secret1' })).json();
     assert.equal((await post('/api/signup', { name: 'hardbot', password: 'secret1' })).status, 409);
-    assert.equal((await post('/api/bot/start', { color: 'w' })).status, 401);
-    assert.equal((await post('/api/bot/start', { color: 'x' }, token)).status, 400);
+    assert.equal((await post('/api/bot/start', { color: 'w', level: 'hard' })).status, 401);
+    assert.equal((await post('/api/bot/start', { color: 'x', level: 'hard' }, token)).status, 400);
+    assert.equal((await post('/api/bot/start', { color: 'w', level: 'expert' }, token)).status, 400);
+    for (const n of ['EasyBot', 'normalbot']) assert.equal((await post('/api/signup', { name: n, password: 'secret1' })).status, 409);
 
     // A real game, won by whoever the playout makes win.
     const { acts, winner } = playedGame();
-    const { id } = await (await post('/api/bot/start', { color: winner }, token)).json();
+    const { id } = await (await post('/api/bot/start', { color: winner, level: 'hard' }, token)).json();
     assert.equal((await post('/api/bot/finish', { id, actions: acts.slice(0, 3) }, token)).status, 400); // not over
     assert.equal((await post('/api/bot/finish', { id, actions: [{ t: 'move', from: 0, to: 63 }] }, token)).status, 400); // illegal
     assert.equal((await post('/api/bot/update', { id, actions: acts.slice(0, 3) }, token)).status, 200);
@@ -51,19 +53,27 @@ test('HardBot: rated games against the computer', async () => {
     assert.equal((await post('/api/login', { name: 'HardBot', password: '' })).status, 401);
 
     // Resigning loses.
-    const g2 = await (await post('/api/bot/start', { color: 'b' }, token)).json();
+    const g2 = await (await post('/api/bot/start', { color: 'b', level: 'hard' }, token)).json();
     const r2 = await (await post('/api/bot/finish', { id: g2.id, actions: [acts[0], { t: 'resign' }] }, token)).json();
     assert.ok(r2.rating < 1220 && r2.bot > 1180);
 
     // Starting a new game while one is open loses the open one, with the moves sent so far.
-    const g3 = await (await post('/api/bot/start', { color: 'w' }, token)).json();
+    const g3 = await (await post('/api/bot/start', { color: 'w', level: 'hard' }, token)).json();
     await post('/api/bot/update', { id: g3.id, actions: acts.slice(0, 2) }, token);
-    await post('/api/bot/start', { color: 'w' }, token);
+    await post('/api/bot/start', { color: 'w', level: 'hard' }, token);
     lb = await get('/api/leaderboard');
     assert.deepEqual(lb.map(p => [p.name, p.w, p.l]), [['HardBot', 2, 1], ['Bror', 1, 2]]);
     const mine = await get('/api/profile/bror');
     assert.equal(mine.games[0].result, 'loss');
     assert.equal(mine.games[0].actions.length, 2);
+
+    // Each level is its own account: a win against EasyBot moves EasyBot, not HardBot.
+    const g4 = await (await post('/api/bot/start', { color: winner, level: 'easy' }, token)).json();
+    await post('/api/bot/finish', { id: g4.id, actions: acts }, token);
+    const g5 = await (await post('/api/bot/start', { color: winner, level: 'normal' }, token)).json();
+    await post('/api/bot/finish', { id: g5.id, actions: acts }, token);
+    lb = await get('/api/leaderboard');
+    assert.deepEqual(lb.map(p => [p.name, p.w, p.l]).sort(), [['Bror', 3, 3], ['EasyBot', 0, 1], ['HardBot', 3, 1], ['NormalBot', 0, 1]]);
   } finally {
     await srv.stop();
   }

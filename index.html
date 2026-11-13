@@ -706,7 +706,8 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
   let LG = freshGame(chosenTC());     // the same-screen game
   let CG = freshGame(null);     // the game against the computer
   const CPU = { color: 'b', level: 'normal', thinking: false };
-  // A rated game against HardBot (the hard level, while logged in): game is the CG.id it belongs to.
+  // A rated game against a computer level (while logged in): game is the CG.id it belongs to.
+  const BOT_NAME = { easy: 'EasyBot', normal: 'NormalBot', hard: 'HardBot' };
   const RB = { game: null, id: null, chain: Promise.resolve(), sent: 0, done: false, result: null };
   let pendingNewGame = false, legalNow = [];
 
@@ -867,7 +868,7 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
       const first = V.mode === 'cpu' && notStarted(game, true);
       const gen = startAction(game, a);
       if (!gen) return;
-      if (first && ACCT && CPU.level === 'hard') botStart(game);
+      if (first && ACCT) botStart(game);
       V.hist.push({ mode: V.mode, game: snapshot });
       clearSel();
       await animate(gen);
@@ -1844,8 +1845,8 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
       b.classList.toggle('primary', on); b.setAttribute('aria-pressed', on);
     }
     const note = $('cpuRated');
-    note.hidden = CPU.level !== 'hard';
-    note.textContent = ACCT ? 'Rated: you play HardBot, and both ratings change.' : 'Log in to play Hard rated against HardBot.';
+    note.hidden = false;
+    note.textContent = ACCT ? 'Rated: you play ' + BOT_NAME[CPU.level] + ', and both ratings change.' : 'Log in to play rated against ' + BOT_NAME[CPU.level] + '.';
   }
   document.querySelectorAll('#cpuColor button').forEach(b => b.addEventListener('click', () => {
     if (V.busy) return;
@@ -1857,8 +1858,9 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
     CPU.level = b.dataset.l; renderCpuPanel();
   }));
 
-  // ---------- Rated games against HardBot ----------
-  // Logged in, the hard level is rated: HardBot has an account and a rating like any player. The game
+  // ---------- Rated games against the computer ----------
+  // Logged in, games against the computer are rated: each level (EasyBot, NormalBot, HardBot) has an
+  // account and a rating like any player. The game
   // starts on the server with your first action; the moves go there after each of your turns, and the
   // server replays the finished game with the rules before rating it. No undo or evaluation bar then.
   // Leaving the game (New game, or closing the page and starting another) counts as a loss.
@@ -1866,9 +1868,9 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
   function botQueue(f) { RB.chain = RB.chain.then(f).catch(() => {}); }
   function botStart(G) {
     Object.assign(RB, { game: G.id, id: null, sent: 0, done: false, result: null });
-    const color = other(CPU.color);
+    const color = other(CPU.color), level = CPU.level;
     botQueue(async () => {
-      const r = await api('/api/bot/start', { method: 'POST', auth: true, body: { color } });
+      const r = await api('/api/bot/start', { method: 'POST', auth: true, body: { color, level } });
       if (RB.game === G.id && r.ok) RB.id = r.data.id;
     });
   }

@@ -6,9 +6,10 @@ import { newSalt, hashPassword, checkPassword } from './password.js';
 import '../../rules.js';
 
 const R = globalThis.StackRules;
-// The hard computer level has an account too. Its games are played in the player's browser and
+// Each computer level has an account too. Its games are played in the player's browser and
 // reported here; the server replays every action with the rules before rating it.
-const BOT = { key: 'hardbot', name: 'HardBot' };
+const BOTS = { easy: { key: 'easybot', name: 'EasyBot' }, normal: { key: 'normalbot', name: 'NormalBot' }, hard: { key: 'hardbot', name: 'HardBot' } };
+const botOf = level => BOTS[level] || BOTS.hard;
 
 const NAME = /^[A-Za-z0-9_-]{3,20}$/;
 const TRIES = 5;                      // wrong passwords before a name is locked
@@ -39,7 +40,7 @@ export class Accounts extends DurableObject {
     if (req.method === 'POST' && path.startsWith('/api/bot/')) {
       const me = await this.whoami(bearer);
       if (!me) return json({}, 401);
-      if (path === '/api/bot/start') return this.botStart(me, body.color);
+      if (path === '/api/bot/start') return this.botStart(me, body.color, body.level);
       if (path === '/api/bot/update') return this.botFinish(me, body.id, body.actions, false);
       if (path === '/api/bot/finish') return this.botFinish(me, body.id, body.actions, true);
     }
@@ -65,7 +66,7 @@ export class Accounts extends DurableObject {
     if (typeof name !== 'string' || !NAME.test(name)) return json({ error: 'Names are 3-20 letters, digits, _ or -.' }, 400);
     if (typeof password !== 'string' || password.length < 6 || password.length > 200) return json({ error: 'Passwords are 6-200 characters.' }, 400);
     const key = name.toLowerCase(), salt = newSalt(), hash = await hashPassword(password, salt);
-    if (key === BOT.key || (await this.ctx.storage.get('user:' + key))) return json({ error: 'That name is taken.' }, 409);
+    if (Object.values(BOTS).some(b => b.key === key) || (await this.ctx.storage.get('user:' + key))) return json({ error: 'That name is taken.' }, 409);
     const user = { name, salt, hash, rating: 1200, rated: 0, w: 0, l: 0, d: 0, created: Date.now() };
     await this.ctx.storage.put('user:' + key, user);
     return this.startSession(key, name, user.rating);
@@ -164,22 +165,22 @@ export class Accounts extends DurableObject {
     return rated ? { applied: true, ratings } : { applied: true };
   }
 
-  // A rated game against HardBot starts with the player's first action. A player has one at a time:
+  // A rated game against a computer level starts with the player's first action. A player has one at a time:
   // starting another while one is open counts the open one as a loss, so leaving a lost game doesn't help.
-  async botStart(me, color) {
-    if (color !== 'w' && color !== 'b') return json({}, 400);
-    const st = this.ctx.storage;
-    if (!(await st.get('user:' + BOT.key))) {
-      await st.put('user:' + BOT.key, { name: BOT.name, bot: true, rating: 1200, rated: 0, w: 0, l: 0, d: 0, created: Date.now() });
+  async botStart(me, color, level) {
+    if ((color !== 'w' && color !== 'b') || !BOTS[level]) return json({}, 400);
+    const st = this.ctx.storage, bot = BOTS[level];
+    if (!(await st.get('user:' + bot.key))) {
+      await st.put('user:' + bot.key, { name: bot.name, bot: true, rating: 1200, rated: 0, w: 0, l: 0, d: 0, created: Date.now() });
     }
     const open = await st.get('botopen:' + me.key);
     if (open) await this.botReport(me, open, open.actions || [], R.other(open.color));
-    const g = { id: newToken().slice(0, 16), color, started: Date.now() };
+    const g = { id: newToken().slice(0, 16), color, level, started: Date.now() };
     await st.put('botopen:' + me.key, g);
     return json({ id: g.id });
   }
 
-  // Checks a game against HardBot with the rules. done: it must be over, or end in the player resigning.
+  // Checks a game against a computer level with the rules. done: it must be over, or end in the player resigning.
   // Returns the checked actions and the winner, or null.
   botCheck(g, actions, done) {
     if (!Array.isArray(actions) || actions.length > 4000) return null;
@@ -213,14 +214,15 @@ export class Accounts extends DurableObject {
     return json({ rating: res.ratings ? res.ratings[g.color] : me.rating, bot: res.ratings ? res.ratings[R.other(g.color)] : null });
   }
 
-  // Rated like an online game: the player is the "host", HardBot the "guest".
+  // Rated like an online game: the player is the "host", the bot the "guest".
   async botReport(me, g, acts, winner) {
+    const bot = botOf(g.level);
     await this.ctx.storage.delete('botopen:' + me.key);
     const bc = R.other(g.color);
     const actions = acts.map(a => ({ ...a, by: a.c === g.color ? 'host' : 'guest' }));
     return this.report({
       code: 'bot-' + g.id, round: 1, clock: null, hostColor: g.color, actions, endedAt: Date.now(), rated: true, winner, aborted: false,
-      seats: { [g.color]: { key: me.key, name: me.name }, [bc]: { key: BOT.key, name: BOT.name } }
+      seats: { [g.color]: { key: me.key, name: me.name }, [bc]: { key: bot.key, name: bot.name } }
     });
   }
 }
