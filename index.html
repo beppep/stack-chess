@@ -652,6 +652,7 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
           <button class="btn small" type="button" data-l="normal">Normal</button>
           <button class="btn small" type="button" data-l="hard">Hard</button>
         </div>
+        <p class="note" id="cpuRated" hidden></p>
       </div>
 
       <div class="panel" id="puzzlePanel" hidden>
@@ -705,6 +706,8 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
   let LG = freshGame(chosenTC());     // the same-screen game
   let CG = freshGame(null);     // the game against the computer
   const CPU = { color: 'b', level: 'normal', thinking: false };
+  // A rated game against HardBot (the hard level, while logged in): game is the CG.id it belongs to.
+  const RB = { game: null, id: null, chain: Promise.resolve(), sent: 0, done: false, result: null };
   let pendingNewGame = false, legalNow = [];
 
   // ---------- Online: games run on the Stack Chess server ----------
@@ -861,8 +864,10 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
     if (V.mode === 'local' || V.mode === 'cpu') {
       const game = V.mode === 'cpu' ? CG : LG;
       const snapshot = JSON.parse(JSON.stringify(game));
+      const first = V.mode === 'cpu' && notStarted(game, true);
       const gen = startAction(game, a);
       if (!gen) return;
+      if (first && ACCT && CPU.level === 'hard') botStart(game);
       V.hist.push({ mode: V.mode, game: snapshot });
       clearSel();
       await animate(gen);
@@ -1257,14 +1262,17 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
     $('newBtn').hidden = !solo || fresh;
     $('flipBtn').hidden = cpu || fresh || V.mode === 'puzzle';
     $('clockPick').hidden = !setup || cpu; // no clock against the computer
-    $('undoBtn').hidden = V.mode === 'online' || V.mode === 'replay' || V.mode === 'puzzle';
+    const rated = cpu && ratedCpuGame();
+    if (rated) botSync(false);
+    $('undoBtn').hidden = V.mode === 'online' || V.mode === 'replay' || V.mode === 'puzzle' || rated;
     $('replayBtn').hidden = V.mode === 'replay' || V.mode === 'puzzle' || !real.acts.length;
     $('puzzlePanel').hidden = V.mode !== 'puzzle';
     $('replayPanel').hidden = V.mode !== 'replay';
     if (V.mode === 'replay') renderReplay();
     $('undoBtn').disabled = V.busy || CPU.thinking || !undoEntry();
     $('cpuPanel').hidden = !cpu || !setup;
-    $('evalbar').hidden = V.mode !== 'cpu';
+    if (cpu && setup) renderCpuPanel();
+    $('evalbar').hidden = V.mode !== 'cpu' || (rated && real.phase !== 'over');
     $('onlinePanel').hidden = V.mode !== 'online';
     renderArrows(G);
     renderStatus(real);
@@ -1377,6 +1385,10 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
         : w ? NAME[w] + ' wins' : G.result.aborted ? 'Aborted' : 'Draw';
       s.classList.add('over');
       s.innerHTML = (w ? chip(w) : '') + text(said);
+      if (V.mode === 'cpu' && RB.game === G.id && RB.result) {
+        const d = RB.result.delta;
+        s.querySelector('.status-text').appendChild(el('div', 'note', 'Your rating: ' + RB.result.rating + (d === null ? '' : ' (' + (d > 0 ? '+' : '') + d + ')')));
+      }
       return;
     }
     if (V.mode === 'replay' && G.phase !== 'resolving') { s.innerHTML = chip(c) + text(turn()); return; }
@@ -1831,6 +1843,9 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
       const on = b.dataset.l === CPU.level;
       b.classList.toggle('primary', on); b.setAttribute('aria-pressed', on);
     }
+    const note = $('cpuRated');
+    note.hidden = CPU.level !== 'hard';
+    note.textContent = ACCT ? 'Rated: you play HardBot, and both ratings change.' : 'Log in to play Hard rated against HardBot.';
   }
   document.querySelectorAll('#cpuColor button').forEach(b => b.addEventListener('click', () => {
     if (V.busy) return;
@@ -1841,6 +1856,41 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
   document.querySelectorAll('#cpuLevel button').forEach(b => b.addEventListener('click', () => {
     CPU.level = b.dataset.l; renderCpuPanel();
   }));
+
+  // ---------- Rated games against HardBot ----------
+  // Logged in, the hard level is rated: HardBot has an account and a rating like any player. The game
+  // starts on the server with your first action; the moves go there after each of your turns, and the
+  // server replays the finished game with the rules before rating it. No undo or evaluation bar then.
+  // Leaving the game (New game, or closing the page and starting another) counts as a loss.
+  const ratedCpuGame = () => V.mode === 'cpu' && RB.game === CG.id;
+  function botQueue(f) { RB.chain = RB.chain.then(f).catch(() => {}); }
+  function botStart(G) {
+    Object.assign(RB, { game: G.id, id: null, sent: 0, done: false, result: null });
+    const color = other(CPU.color);
+    botQueue(async () => {
+      const r = await api('/api/bot/start', { method: 'POST', auth: true, body: { color } });
+      if (RB.game === G.id && r.ok) RB.id = r.data.id;
+    });
+  }
+  const botActs = G => G.acts.filter(x => x.t === 'move' || x.t === 'resolve').map(x => ({ t: x.t, from: x.from, to: x.to, p: x.p }));
+  // Called on every render: sends the moves when it is your turn again, and the result when the game is over.
+  function botSync(resign) {
+    const G = CG;
+    if (RB.game !== G.id || RB.done || (!resign && (V.busy || CPU.thinking))) return;
+    const over = G.phase === 'over' || resign;
+    if (!over && (G.cur === CPU.color || G.acts.length === RB.sent)) return;
+    RB.sent = G.acts.length;
+    if (over) RB.done = true;
+    const actions = botActs(G).concat(resign ? [{ t: 'resign' }] : []);
+    botQueue(async () => {
+      if (!RB.id || RB.game !== G.id) return;
+      const r = await api(over ? '/api/bot/finish' : '/api/bot/update', { method: 'POST', auth: true, body: { id: RB.id, actions } });
+      if (!over || !r.ok || typeof r.data.rating !== 'number') return;
+      const before = ACCT ? ACCT.rating : r.data.rating;
+      if (ACCT) { ACCT.rating = r.data.rating; store.set('session', ACCT); }
+      if (RB.game === G.id) { RB.result = { rating: r.data.rating, delta: typeof before === 'number' ? r.data.rating - before : null }; render(); }
+    });
+  }
   renderCpuPanel();
 
   // ---------- Puzzles ----------
@@ -2153,7 +2203,7 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
   AI_LEVELS.evalbar = { nodes: 500, maxDepth: 8, noise: 0 };
   let evalKey = '', evalTimer = null, lastEval = null;
   function scheduleEval() {
-    if (V.mode !== 'cpu') return;
+    if (V.mode !== 'cpu' || (ratedCpuGame() && CG.phase !== 'over')) return;
     const G = shownGame();
     const key = [V.mode, G.id, G.log.length, G.phase].join('|');
     if (key === evalKey) return;
@@ -2286,7 +2336,7 @@ ul.puzzles .btn.mode.solved .ic { color: var(--ok); }
       return;
     }
     pendingNewGame = false; btn.textContent = 'New game'; btn.classList.remove('warn');
-    if (V.mode === 'cpu') { CG = freshGame(null); clearSel(); render(); cpuTurn(); }
+    if (V.mode === 'cpu') { if (started) botSync(true); CG = freshGame(null); clearSel(); render(); cpuTurn(); }
     else { LG = freshGame(chosenTC()); clearSel(); render(); }
   });
   document.addEventListener('keydown', e => {
