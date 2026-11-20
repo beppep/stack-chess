@@ -99,12 +99,15 @@ export class Accounts extends DurableObject {
 
   async leaderboard() {
     const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
+    // The computer levels are listed from the start, at 1200 until their first rated game.
+    for (const b of Object.values(BOTS)) if (!users.some(u => u.name === b.name)) users.push({ name: b.name, rating: 1200, w: 0, l: 0, d: 0 });
     users.sort((a, b) => b.rating - a.rating || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
     return json(users.slice(0, 100).map(({ name, rating, w, l, d }) => ({ name, rating, w, l, d })));
   }
 
   async profile(key) {
-    const user = await this.ctx.storage.get('user:' + key);
+    const bot = Object.values(BOTS).find(b => b.key === key);
+    const user = (await this.ctx.storage.get('user:' + key)) || (bot && { name: bot.name, rating: 1200, w: 0, l: 0, d: 0 });
     if (!user) return json({}, 404);
     const games = [...(await this.ctx.storage.list({ prefix: 'game:' + key + ':', limit: 50 })).values()];
     return json({ name: user.name, rating: user.rating, w: user.w, l: user.l, d: user.d, games });

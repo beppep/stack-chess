@@ -47,7 +47,7 @@ test('accounts: signup, login, sessions, results, leaderboard, profile, CORS', a
     assert.deepEqual(await acc.report(round), { applied: true, ratings: { w: 1220, b: 1180 } });
     assert.deepEqual(await acc.report(round), { applied: false });
     const lb = await (await get('/api/leaderboard')).json();
-    assert.deepEqual(lb, [{ name: 'Bror', rating: 1220, w: 1, l: 0, d: 0 }, { name: 'Ann', rating: 1180, w: 0, l: 1, d: 0 }]);
+    assert.deepEqual(lb, [{ name: 'Bror', rating: 1220, w: 1, l: 0, d: 0 }, { name: 'EasyBot', rating: 1200, w: 0, l: 0, d: 0 }, { name: 'HardBot', rating: 1200, w: 0, l: 0, d: 0 }, { name: 'NormalBot', rating: 1200, w: 0, l: 0, d: 0 }, { name: 'Ann', rating: 1180, w: 0, l: 1, d: 0 }]);
 
     // casual result against a guest: rating unchanged
     await acc.report({ ...round, code: 'CASUAL', endedAt: 2000, rated: false, seats: { w: seats.w, b: { key: null, name: 'Kim' } } });

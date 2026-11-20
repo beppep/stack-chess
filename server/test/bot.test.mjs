@@ -29,6 +29,7 @@ test('HardBot: rated games against the computer', async () => {
   });
   const get = path => fetch(srv.http + path).then(r => r.json());
   try {
+    assert.deepEqual(await get('/api/profile/easybot'), { name: 'EasyBot', rating: 1200, w: 0, l: 0, d: 0, games: [] });
     const { token } = await (await post('/api/signup', { name: 'Bror', password: 'secret1' })).json();
     assert.equal((await post('/api/signup', { name: 'hardbot', password: 'secret1' })).status, 409);
     assert.equal((await post('/api/bot/start', { color: 'w', level: 'hard' })).status, 401);
@@ -46,7 +47,7 @@ test('HardBot: rated games against the computer', async () => {
     assert.deepEqual(fin, { rating: 1220, bot: 1180 });
     assert.equal((await post('/api/bot/finish', { id, actions: acts }, token)).status, 404); // counted once
     let lb = await get('/api/leaderboard');
-    assert.deepEqual(lb, [{ name: 'Bror', rating: 1220, w: 1, l: 0, d: 0 }, { name: 'HardBot', rating: 1180, w: 0, l: 1, d: 0 }]);
+    assert.deepEqual(lb, [{ name: 'Bror', rating: 1220, w: 1, l: 0, d: 0 }, { name: 'EasyBot', rating: 1200, w: 0, l: 0, d: 0 }, { name: 'NormalBot', rating: 1200, w: 0, l: 0, d: 0 }, { name: 'HardBot', rating: 1180, w: 0, l: 1, d: 0 }]);
     const prof = await get('/api/profile/hardbot');
     assert.equal(prof.games[0].opponent.name, 'Bror');
     assert.equal(prof.games[0].actions.length, acts.length);
@@ -62,7 +63,7 @@ test('HardBot: rated games against the computer', async () => {
     await post('/api/bot/update', { id: g3.id, actions: acts.slice(0, 2) }, token);
     await post('/api/bot/start', { color: 'w', level: 'hard' }, token);
     lb = await get('/api/leaderboard');
-    assert.deepEqual(lb.map(p => [p.name, p.w, p.l]), [['HardBot', 2, 1], ['Bror', 1, 2]]);
+    assert.deepEqual(lb.filter(p => p.w + p.l).map(p => [p.name, p.w, p.l]), [['HardBot', 2, 1], ['Bror', 1, 2]]);
     const mine = await get('/api/profile/bror');
     assert.equal(mine.games[0].result, 'loss');
     assert.equal(mine.games[0].actions.length, 2);
