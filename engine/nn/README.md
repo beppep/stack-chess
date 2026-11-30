@@ -83,9 +83,27 @@ the same 80 openings (`nnmatch 2 5 <s*1237> ... 2 1 200`):
 | round 3, `hybrid3.net` (new scoring + network) | 61 W, 1 D, 18 L = **76.9%** |
 | round 2, `hybrid2.net` on the old scoring it was trained with | 24 W, 2 D, 54 L = 31.3% |
 
+## Round four (new data on this PC, 2026-11-28)
+
+The data of rounds one to three was not on this PC, so round four made new data with the new scoring:
+16,000 games of the classic bot against itself (`sc gen 2 ... data/c4_<i>.bin 30`) and 12,800 games of
+`hybrid3.net` against itself (`sc gen 2 ... data/h4_<i>.bin 30 engine/nn/hybrid3.net 1`), 3,412,678 positions.
+`hybrid4.net`: residual, 2 epochs, lambda 0.5, validation 0.0401 against 0.0477 for threatMaterial alone.
+
+Against the classic bot, 200 ms per move each, the same 80 openings both colors (`nnmatch 2 10 <s*1237> ... 2 1 200`,
+8 processes at once):
+
+| network | score |
+|---|---|
+| `hybrid3.net` | 91 W, 2 D, 67 L = 57.5% |
+| `hybrid4.net` | 119 W, 1 D, 40 L = **74.7%** |
+
+`hybrid4.net` scored higher in all 8 batches of 20 games. (`hybrid3.net` scored 76.9% in round three on fewer games;
+single runs move by many points, so only the paired comparison counts.) The website now loads `hybrid4.net`.
+
 ## On the website (hard level)
 
-`engine/worker.js` loads `nn/hybrid3.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
+`engine/worker.js` loads `nn/hybrid4.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
 threatMaterial + network; without the file it plays with threatMaterial alone. The hard level searches to depth 3, then
 deeper until 700 ms have passed (`sc_w_think(30, 3, 1e18, 700)`; the wasm reads the clock through its one import,
 `env.now_ms`). The engine it replaces (30,000 nodes, no network) took about 750 ms per move in the browser on this PC.

@@ -1,12 +1,12 @@
 // The hard computer: the C engine (sc.wasm) in a background worker, scoring boards with a neural network
-// (nn/hybrid3.net: threatMaterial plus a learned correction; see nn/README.md). If the network cannot be
+// (nn/hybrid4.net: threatMaterial plus a learned correction; see nn/README.md). If the network cannot be
 // loaded, the engine plays with threatMaterial alone.
 // Message in: { acts, maxDepth, minDepth, nodes, ms, job } where acts is the game's action list from the start
 // ({ t: 'move', from, to, p } or { t: 'resolve' }) and ms is the time budget after minDepth (0: none).
 // Message out: { job, key, score, nodes, net } where key is the best action (-1 resolve, from*64+to a move,
 // 4096+from*64+to resolve then move) and net says whether the network was used, or { job, error }.
 const PROMO = { q: 5, r: 4, b: 3, n: 2 };
-const NET = 'nn/hybrid3.net', NET_BYTES = (768 * 128 + 128 + 128 + 1) * 4;
+const NET = 'nn/hybrid4.net', NET_BYTES = (768 * 128 + 128 + 128 + 1) * 4;
 const load = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); });
 const ready = load('sc.wasm')
   .then(b => WebAssembly.instantiate(b, { env: { now_ms: () => performance.now() } }))
