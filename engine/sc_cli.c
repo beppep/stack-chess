@@ -5,7 +5,7 @@
 //   sc bench D [file] [net.bin] [residual]   times the bot to depth D on positions (default: engine/test/positions.txt)
 //   sc selfplay D [seed]   the bot plays itself at depth D, printing every action
 //   sc gen D games seed out.bin [noise] [net.bin] [residual]   self-play training data (appends to out.bin), by the classic or a network bot
-//   sc nnmatch D pairs seed net.bin [netD] [residual] [ms] [netbot] [classicbot]  network bot vs classic bot, pairs of
+//   [SC_OPPNET=net2.bin] sc nnmatch D pairs seed net.bin [netD] [residual] [ms] [netbot] [classicbot]  network bot vs classic bot (or net2), pairs of
 //                                      games with the same opening (ms > 0: both think ms per move, at least depth 2,
 //                                      instead of fixed depths; netbot/classicbot: scoring settings as in "s1k2f0.6",
 //                                      default the engine's current ones)
@@ -332,7 +332,13 @@ static void use_bot(BotCfg b) { sc_saved_rule = b.saved; sc_king_rule = b.king; 
 // the network playing White in one and Black in the other. Each side has its own scoring settings
 // (see parse_bot); the network adds its correction on top of threatMaterial with the network side's settings.
 static void cmd_nnmatch(int depth, int pairs, unsigned seed, const char *netfile, int net_depth, BotCfg cfg_nn, BotCfg cfg_classic) {
-  sc_nn_set(load_net(netfile));
+  // SC_OPPNET=<file>: the other side also uses a network (that file, residual like the first), for net vs net matches.
+  // Each side's weights are copied in before its move.
+  static float netA[NN_FLOATS], netB[NN_FLOATS];
+  const char *oppfile = getenv("SC_OPPNET");
+  memcpy(netA, load_net(netfile), sizeof netA);
+  if (oppfile) memcpy(netB, load_net(oppfile), sizeof netB);
+  sc_nn_set(netA);
   rng_state ^= (uint64_t)seed * 0x9E3779B97F4A7C15ull; rnd();
   int w = 0, d = 0, l = 0;
   double ms[2] = {0, 0}; long moves[2] = {0, 0};
@@ -345,7 +351,8 @@ static void cmd_nnmatch(int depth, int pairs, unsigned seed, const char *netfile
       int actions = opening;
       while (g.phase != PH_OVER && actions < 300) {
         int nn = g.cur == nn_color;
-        sc_board_eval = nn ? sc_nn_eval : sc_threat_material;
+        if (oppfile) sc_nn_set(nn ? netA : netB);
+        sc_board_eval = nn || oppfile ? sc_nn_eval : sc_threat_material;
         use_bot(nn ? cfg_nn : cfg_classic);
         double score, t = now_ms();
         Act a = bot_choice(&g, nn ? net_depth : depth, 0, &score);

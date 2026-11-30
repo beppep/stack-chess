@@ -99,11 +99,28 @@ Against the classic bot, 200 ms per move each, the same 80 openings both colors 
 | `hybrid4.net` | 119 W, 1 D, 40 L = **74.7%** |
 
 `hybrid4.net` scored higher in all 8 batches of 20 games. (`hybrid3.net` scored 76.9% in round three on fewer games;
-single runs move by many points, so only the paired comparison counts.) The website now loads `hybrid4.net`.
+single runs move by many points, so only the paired comparison counts.)
+
+## Round five (self-play by `hybrid4.net`), net against net
+
+`hybrid4.net` played itself: 16,000 games at depth 2 (`sc gen 2 1600 50<i> data/h5_<i>.bin 30 engine/nn/hybrid4.net 1`),
+2,005,628 positions, about 15% drawn or stopped at 300 actions. `hybrid5.net` was trained on rounds four and five
+(5,418,306 positions, residual, 2 epochs, lambda 0.5; validation 0.0449 against 0.0545 for threatMaterial alone,
+measured on round-five games only, so not comparable with earlier rounds).
+
+`nnmatch` can now play two networks against each other: with `SC_OPPNET=<file>` the "classic" side also scores with
+that network. `hybrid5.net` against `hybrid4.net`, 200 ms per move each, 160 openings both colors (10 processes at once,
+`SC_OPPNET=nn/hybrid4.net sc nnmatch 2 16 <s*1237> nn/hybrid5.net 2 1 200 s1k2f0.6 s1k2f0.6`):
+
+| network | against | score |
+|---|---|---|
+| `hybrid5.net` | `hybrid4.net` | 193 W, 13 D, 114 L = **62.3%** (about +87 Elo, 4.5 standard errors; ahead in 9 of 10 batches) |
+
+The website now loads `hybrid5.net`.
 
 ## On the website (hard level)
 
-`engine/worker.js` loads `nn/hybrid4.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
+`engine/worker.js` loads `nn/hybrid5.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
 threatMaterial + network; without the file it plays with threatMaterial alone. The hard level searches to depth 3, then
 deeper until 700 ms have passed (`sc_w_think(30, 3, 1e18, 700)`; the wasm reads the clock through its one import,
 `env.now_ms`). The engine it replaces (30,000 nodes, no network) took about 750 ms per move in the browser on this PC.
