@@ -7,7 +7,9 @@ if (typeof importScripts === 'function' && typeof document === 'undefined' && ty
 const VAL = { p: 100, n: 310, b: 320, r: 500, q: 900, k: 0 };
 const WIN = 100000;
 const AI_LEVELS = {
-  easy: { nodes: Infinity, maxDepth: 2, noise: 90 },
+  // Easy looks one action ahead and adds up to 200 points of noise to every move's real score (scoreAll).
+  // It scored 10% against the old easy level (depth 2, noise 90); normal scored 90% against that old easy.
+  easy: { nodes: Infinity, maxDepth: 1, minDepth: 1, noise: 200, scoreAll: true },
   normal: { nodes: 2000, maxDepth: 6, noise: 15 },
   hard: { nodes: 5000, maxDepth: 10, noise: 0, minDepth: 3 } // always finishes 3 deep
 };
@@ -269,7 +271,7 @@ function rootSearch(s, acts, cfg, floor = -Infinity) {
         // Search one below the best so far, so a move that truly ties the best gets its real score.
         // A pruned move only gets "at most lo", so it is marked -Infinity and never picked.
         else {
-          const lo = alpha - 1;
+          const lo = cfg.scoreAll ? -Infinity : alpha - 1; // scoreAll: every move gets its real score, so noise can pick any
           v = c.cur === s.cur ? search(c, nd, lo, Infinity, 1, ctx, ne) : -search(c, nd, -Infinity, -lo, 1, ctx, ne);
           if (v <= lo) v = -Infinity;
         }
