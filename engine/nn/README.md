@@ -116,11 +116,27 @@ that network. `hybrid5.net` against `hybrid4.net`, 200 ms per move each, 160 ope
 |---|---|---|
 | `hybrid5.net` | `hybrid4.net` | 193 W, 13 D, 114 L = **62.3%** (about +87 Elo, 4.5 standard errors; ahead in 9 of 10 batches) |
 
-The website now loads `hybrid5.net`.
+
+## Round six (self-play by `hybrid5.net`)
+
+`hybrid5.net` played itself: 16,000 games (`sc gen 2 1600 60<i> data/h6_<i>.bin 30 engine/nn/hybrid5.net 1`), 2,176,724
+positions, about 21% drawn or stopped at 300 actions. Two candidates, residual, 2 epochs, lambda 0.5:
+`hybrid6.net` on rounds four to six (7,595,030 positions; validation 0.0402 against 0.0491 for threatMaterial alone), and
+one on the same rounds without the classic bot's games (validation 0.0405). Against `hybrid5.net`, 200 ms per move:
+
+| network | games | score |
+|---|---|---|
+| `hybrid6.net` (all rounds), seeds 1237..7422 | 324 | 163 W, 19 D, 142 L = 53.2% |
+| without classic games, same openings | 324 | 163 W, 15 D, 146 L = 52.6% |
+| `hybrid6.net`, new seeds 13607..24740 | 320 | 164 W, 17 D, 139 L = 53.9% |
+| `hybrid6.net`, both runs | 644 | 327 W, 36 D, 281 L = **53.6%** (about +25 Elo, 1.9 standard errors) |
+
+A smaller step than round five (+87 Elo). The laptop slept during some moves of these matches (the ms/move averages
+show it), which shortens the search of those few moves for one side. The website now loads `hybrid6.net`.
 
 ## On the website (hard level)
 
-`engine/worker.js` loads `nn/hybrid5.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
+`engine/worker.js` loads `nn/hybrid6.net` (393 KB of float32 weights) into `sc.wasm` and scores boards with
 threatMaterial + network; without the file it plays with threatMaterial alone. The hard level searches to depth 3, then
 deeper until 700 ms have passed (`sc_w_think(30, 3, 1e18, 700)`; the wasm reads the clock through its one import,
 `env.now_ms`). The engine it replaces (30,000 nodes, no network) took about 750 ms per move in the browser on this PC.
